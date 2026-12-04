@@ -75,7 +75,7 @@ svg.curve{width:100%;height:auto;display:block;background:#0f1828;border-radius:
 <div class="card note">联动「生猪期货相关」日简报；本页仅展示行情与持仓浮盈，非投资建议。</div>
 
 <script>
-const APP_VER='202612011428';
+const APP_VER='202612040930';
 const FALLBACK={
   updatedAt:'2026-11-06 15:05 Asia/Shanghai',
   source:'cache',
@@ -105,7 +105,8 @@ const FALLBACK={
  *  2026-11-27 09:27:06 再买开 LH2703 1 手 @9350，已于当日 14:03:41 按 9520 卖平（+¥2,720）。
  *  2026-11-30 09:10:14 再买开 LH2703 1 手 @9510。
  *  2026-12-01 11:05:14 再买开 LH2705 1 手 @10510（与 11-20 @10270 那手并存，不加总改成本）。
- *  剩余：LH2705 多 2 手（1 手 @10270（11-20）+ 1 手 @10510（12-01 11:05:14））；LH2703 多 1 手 @9510（11-30 09:10:14）。 */
+ *  2026-12-04 卖开 1 手 LH2703P9300 @512.5，已于当日按 507.5 买平（+¥80；开平时间未提供，不记）。生猪期权只记本页，不与股指期货/期权混记。
+ *  剩余期货：LH2705 多 2 手（1 手 @10270（11-20）+ 1 手 @10510（12-01 11:05:14））；LH2703 多 1 手 @9510（11-30 09:10:14）。无未平生猪期权。 */
 const POSITIONS=[
   {symbol:'LH2705',side:'long',lots:1,cost:10270,multiplier:16,date:'2026-11-20'},
   {symbol:'LH2705',side:'long',lots:1,cost:10510,multiplier:16,date:'2026-12-01',time:'11:05:14'},
@@ -140,6 +141,7 @@ const CLOSED=[
   {date:'2026-11-25', time:'', symbol:'LH2703', side:'long', cost:9170, lots:1, exit:9500},
   {date:'2026-11-26', time:'14:50:01', symbol:'LH2703', side:'long', cost:9450, lots:1, exit:9480},
   {date:'2026-11-27', time:'14:03:41', symbol:'LH2703', side:'long', cost:9350, lots:1, exit:9520},
+  {date:'2026-12-04', time:'', symbol:'LH2703P9300', side:'short', cost:512.5, lots:1, exit:507.5, kind:'option'},
 ];
 function realizedOf(T){const m=T.multiplier||16;return Math.round((T.side==='long'?1:-1)*(T.exit-T.cost)*T.lots*m);}
 function realizedTotal(){return CLOSED.reduce((a,T)=>a+realizedOf(T),0);}
@@ -192,7 +194,9 @@ function renderPos(){
       const fp=floatOf(f);
       const fcls=fp==null?'':(fp>=0?'win':'loss');
       const stamp=fillStamp(f);
-      return `<div class="row"><span class="tiny">${stamp?stamp+' ':''}买开 ${f.lots} 手 @${fmt(f.cost,0)}</span><span class="tiny ${fcls}">${fp==null?'':yen(fp)}</span></div>`;
+      const openTxt=(f.side||pos.side)==='short'?'卖开':'买开';
+      const costDec=/[PC]\d+$/.test(f.symbol||pos.symbol)?1:0;
+      return `<div class="row"><span class="tiny">${stamp?stamp+' ':''}${openTxt} ${f.lots} 手 @${fmt(f.cost,costDec)}</span><span class="tiny ${fcls}">${fp==null?'':yen(fp)}</span></div>`;
     }).join('');
     return `<div class="row"><span>合约</span><strong>${pos.symbol} <span class="pill pos">${sideTxt} ${pos.lots} 手</span></strong></div>
     <div class="row"><span>成本 / 标记</span><strong>${fmt(pos.cost,0)} / ${mark!=null?fmt(mark,0):'—'} 元/吨</strong></div>
@@ -208,8 +212,8 @@ function renderPos(){
     <div class="row"><span>未实现合计</span><strong class="${cls}">${pnl==null?'—':yen(pnl)}</strong></div>
     <div class="row"><span>累计已实现（已平 ${CLOSED.reduce((a,T)=>a+T.lots,0)} 手）</span><strong class="${realizedTotal()>=0?'win':'loss'}">${yen(realizedTotal())}</strong></div>
     <div class="row"><span>合计（已实现+浮动）</span><strong class="${combined>=0?'win':'loss'}">${yen(combined)}</strong></div>
-    ${CLOSED.map(T=>`<div class="row"><span class="tiny">${fillStamp(T)} 卖平 ${T.symbol} ${T.lots} 手</span><span class="tiny">开 ${T.cost} · 平 ${T.exit} · <strong class="${realizedOf(T)>=0?'win':'loss'}">${yen(realizedOf(T))}</strong></span></div>`).join('')}
-    <div class="note">公式：(标记 − 成本) × 16 吨/手 × 手数。每笔每涨跌 100 元/吨 ≈ ¥1,600。</div>`;
+    ${CLOSED.map(T=>{const closeTxt=T.side==='short'?'买平':'卖平';return `<div class="row"><span class="tiny">${fillStamp(T)} ${closeTxt} ${T.symbol} ${T.lots} 手</span><span class="tiny">开 ${T.cost} · 平 ${T.exit} · <strong class="${realizedOf(T)>=0?'win':'loss'}">${yen(realizedOf(T))}</strong></span></div>`;}).join('')}
+    <div class="note">公式：(标记 − 成本) × 16 吨/手 × 手数（空头、期权权利金同乘数，方向取反）。期货每涨跌 100 元/吨 ≈ ¥1,600。</div>`;
 
   const main=bySym('LH2701')||(snap.contracts||[]).find(x=>x.isMain);
   document.getElementById('hero').innerHTML=`

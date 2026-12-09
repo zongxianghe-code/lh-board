@@ -75,7 +75,7 @@ svg.curve{width:100%;height:auto;display:block;background:#0f1828;border-radius:
 <div class="card note">联动「生猪期货相关」日简报；本页仅展示行情与持仓浮盈，非投资建议。</div>
 
 <script>
-const APP_VER='202612081310';
+const APP_VER='202612091045';
 const FALLBACK={
   updatedAt:'2026-11-06 15:05 Asia/Shanghai',
   source:'cache',
@@ -92,8 +92,7 @@ const FALLBACK={
   positions:[
     {symbol:'LH2705',side:'long',lots:1,cost:10270,multiplier:16,date:'2026-11-20'},
     {symbol:'LH2703',side:'long',lots:1,cost:9210,multiplier:16,date:'2026-12-04',time:'14:59:16'},
-    {symbol:'LH2703',side:'long',lots:1,cost:9145,multiplier:16,date:'2026-12-07'},
-    {symbol:'LH2703',side:'long',lots:1,cost:9105,multiplier:16,date:'2026-12-07'}
+    {symbol:'LH2703',side:'long',lots:1,cost:9145,multiplier:16,date:'2026-12-07'}
   ]
 };
 
@@ -110,12 +109,12 @@ const FALLBACK={
  *  2026-12-04 14:59:16 再买开 LH2703 1 手 @9210。
  *  2026-12-07 再买开 LH2703 2 手：1 手 @9145、1 手 @9105（时间未提供，不记；两手各记成本，不加总平均）。
  *  2026-12-08 日内两笔来回（平的是当日新开的仓，原有四手不动）：09:14:34 买开 LH2703 1 手 @9000，11:12:36 卖平 @9130（+¥2,080）；09:14:44 买开 LH2705 1 手 @10120，11:12:20 卖平 @10200（+¥1,280）。
- *  剩余期货：LH2705 多 1 手 @10270（11-20）；LH2703 多 1 手 @9210（12-04 14:59:16）、1 手 @9145（12-07）、1 手 @9105（12-07）。无未平生猪期权。 */
+ *  2026-12-09 卖平 LH2703 1 手 @9135，平的是 12-07 买开 @9105 那手（+¥480；平仓时间未提供，不记）。
+ *  剩余期货：LH2705 多 1 手 @10270（11-20）；LH2703 多 1 手 @9210（12-04 14:59:16）、1 手 @9145（12-07）。无未平生猪期权。 */
 const POSITIONS=[
   {symbol:'LH2705',side:'long',lots:1,cost:10270,multiplier:16,date:'2026-11-20'},
   {symbol:'LH2703',side:'long',lots:1,cost:9210,multiplier:16,date:'2026-12-04',time:'14:59:16'},
   {symbol:'LH2703',side:'long',lots:1,cost:9145,multiplier:16,date:'2026-12-07'},
-  {symbol:'LH2703',side:'long',lots:1,cost:9105,multiplier:16,date:'2026-12-07'},
 ];
 const POS_SYMS=new Set(POSITIONS.map(p=>p.symbol));
 function isHeld(sym){return POS_SYMS.has(sym);}
@@ -151,6 +150,7 @@ const CLOSED=[
   {date:'2026-12-04', time:'11:07:43', symbol:'LH2705', side:'long', cost:10510, lots:1, exit:10420},
   {date:'2026-12-08', time:'11:12:36', symbol:'LH2703', side:'long', cost:9000, lots:1, exit:9130, note:'日内'},
   {date:'2026-12-08', time:'11:12:20', symbol:'LH2705', side:'long', cost:10120, lots:1, exit:10200, note:'日内'},
+  {date:'2026-12-09', time:'', symbol:'LH2703', side:'long', cost:9105, lots:1, exit:9135, note:'平12-07买开@9105那手'},
 ];
 function realizedOf(T){const m=T.multiplier||16;return Math.round((T.side==='long'?1:-1)*(T.exit-T.cost)*T.lots*m);}
 function realizedTotal(){return CLOSED.reduce((a,T)=>a+realizedOf(T),0);}

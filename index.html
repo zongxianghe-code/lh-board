@@ -75,7 +75,7 @@ svg.curve{width:100%;height:auto;display:block;background:#0f1828;border-radius:
 <div class="card note">联动「生猪期货相关」日简报；本页仅展示行情与持仓浮盈，非投资建议。</div>
 
 <script>
-const APP_VER='202612091520';
+const APP_VER='202612101320';
 const FALLBACK={
   updatedAt:'2026-11-06 15:05 Asia/Shanghai',
   source:'cache',
@@ -93,7 +93,6 @@ const FALLBACK={
     {symbol:'LH2705',side:'long',lots:1,cost:10270,multiplier:16,date:'2026-11-20'},
     {symbol:'LH2703',side:'long',lots:1,cost:9210,multiplier:16,date:'2026-12-04',time:'14:59:16'},
     {symbol:'LH2703',side:'long',lots:1,cost:9145,multiplier:16,date:'2026-12-07'},
-    {symbol:'LH2703',side:'long',lots:1,cost:8955,multiplier:16,date:'2026-12-09',time:'10:36:04'},
     {symbol:'LH2703',side:'long',lots:1,cost:8900,multiplier:16,date:'2026-12-09',time:'14:48:10'}
   ]
 };
@@ -113,12 +112,12 @@ const FALLBACK={
  *  2026-12-08 日内两笔来回（平的是当日新开的仓，原有四手不动）：09:14:34 买开 LH2703 1 手 @9000，11:12:36 卖平 @9130（+¥2,080）；09:14:44 买开 LH2705 1 手 @10120，11:12:20 卖平 @10200（+¥1,280）。
  *  2026-12-09 09:21:50 卖平 LH2703 1 手 @9135，平的是 12-07 买开 @9105 那手（+¥480）。
  *  2026-12-09 再买开 LH2703 2 手：10:36:04 1 手 @8955、14:48:10 1 手 @8900（两手各记成本，不加总平均）。
- *  剩余期货：LH2705 多 1 手 @10270（11-20）；LH2703 多 1 手 @9210（12-04 14:59:16）、1 手 @9145（12-07）、1 手 @8955（12-09 10:36:04）、1 手 @8900（12-09 14:48:10）。无未平生猪期权。 */
+ *  2026-12-10 卖平 LH2703 1 手 @8990，平的是 12-09 10:36:04 买开 @8955 那手（+¥560；平仓时间未提供，不记）。
+ *  剩余期货：LH2705 多 1 手 @10270（11-20）；LH2703 多 1 手 @9210（12-04 14:59:16）、1 手 @9145（12-07）、1 手 @8900（12-09 14:48:10）。无未平生猪期权。 */
 const POSITIONS=[
   {symbol:'LH2705',side:'long',lots:1,cost:10270,multiplier:16,date:'2026-11-20'},
   {symbol:'LH2703',side:'long',lots:1,cost:9210,multiplier:16,date:'2026-12-04',time:'14:59:16'},
   {symbol:'LH2703',side:'long',lots:1,cost:9145,multiplier:16,date:'2026-12-07'},
-  {symbol:'LH2703',side:'long',lots:1,cost:8955,multiplier:16,date:'2026-12-09',time:'10:36:04'},
   {symbol:'LH2703',side:'long',lots:1,cost:8900,multiplier:16,date:'2026-12-09',time:'14:48:10'},
 ];
 const POS_SYMS=new Set(POSITIONS.map(p=>p.symbol));
@@ -156,6 +155,7 @@ const CLOSED=[
   {date:'2026-12-08', time:'11:12:36', symbol:'LH2703', side:'long', cost:9000, lots:1, exit:9130, note:'日内'},
   {date:'2026-12-08', time:'11:12:20', symbol:'LH2705', side:'long', cost:10120, lots:1, exit:10200, note:'日内'},
   {date:'2026-12-09', time:'09:21:50', symbol:'LH2703', side:'long', cost:9105, lots:1, exit:9135, note:'平12-07买开@9105那手'},
+  {date:'2026-12-10', time:'', symbol:'LH2703', side:'long', cost:8955, lots:1, exit:8990, note:'平12-09 10:36:04买开@8955那手'},
 ];
 function realizedOf(T){const m=T.multiplier||16;return Math.round((T.side==='long'?1:-1)*(T.exit-T.cost)*T.lots*m);}
 function realizedTotal(){return CLOSED.reduce((a,T)=>a+realizedOf(T),0);}
@@ -229,9 +229,9 @@ function renderPos(){
     ${CLOSED.map(T=>{const closeTxt=T.side==='short'?'买平':'卖平';return `<div class="row"><span class="tiny">${fillStamp(T)} ${closeTxt} ${T.symbol} ${T.lots} 手${T.note?'（'+T.note+'）':''}</span><span class="tiny">开 ${T.cost} · 平 ${T.exit} · <strong class="${realizedOf(T)>=0?'win':'loss'}">${yen(realizedOf(T))}</strong></span></div>`;}).join('')}
     <div class="note">公式：(标记 − 成本) × 16 吨/手 × 手数（空头、期权权利金同乘数，方向取反）。期货每涨跌 100 元/吨 ≈ ¥1,600。</div>`;
 
-  const main=bySym('LH2701')||(snap.contracts||[]).find(x=>x.isMain);
+  const main=(snap.contracts||[]).find(x=>x.isMain)||bySym('LH2701');
   document.getElementById('hero').innerHTML=`
-    <div class="card"><div class="k">主力 LH2701</div><div class="v">${main?fmt(main.last,0):'—'}</div>
+    <div class="card"><div class="k">主力 ${main?main.symbol:'LH2701'}</div><div class="v">${main?fmt(main.last,0):'—'}</div>
       <div class="tiny chg ${main&&main.change>=0?'up':'down'}">${main?(main.change>=0?'+':'')+fmt(main.change,0)+' · '+(main.changePct>=0?'+':'')+fmt(main.changePct,2)+'%':''}</div></div>
     <div class="card"><div class="k">持仓合计浮盈</div><div class="v ${cls}">${pnl==null?'—':yen(pnl)}</div>
       <div class="tiny">${groups.map(p=>{const mk=markOf(p);return p.symbol+' '+(mk!=null?fmt(mk,0):'—');}).join(' · ')}</div></div>`;

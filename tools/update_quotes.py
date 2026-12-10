@@ -28,12 +28,12 @@ CODES = [f"nf_LH{m}" for m in MONTHS] + ["nf_LH0"]
 # 2026-12-08 日内两笔来回（平的是当日新开的仓）：LH2703 09:14:34 买开 @9000 → 11:12:36 卖平 @9130（+¥2,080）；LH2705 09:14:44 买开 @10120 → 11:12:20 卖平 @10200（+¥1,280）。
 # 2026-12-09 09:21:50 卖平 LH2703 1 手 @9135，平的是 12-07 买开 @9105 那手（+¥480）。
 # 2026-12-09 再买开 LH2703 2 手：10:36:04 1 手 @8955、14:48:10 1 手 @8900（两手各记成本，不加总平均）。
-# 剩余：LH2705 多 1 手 @10270（11-20）；LH2703 多 1 手 @9210（12-04 14:59:16）、1 手 @9145（12-07）、1 手 @8955（12-09 10:36:04）、1 手 @8900（12-09 14:48:10）。不要写回已平的 10510、9510、9350 或 9450 成本。
+# 2026-12-10 卖平 LH2703 1 手 @8990，平的是 12-09 10:36:04 买开 @8955 那手（+¥560；平仓时间未提供，不记）。
+# 剩余：LH2705 多 1 手 @10270（11-20）；LH2703 多 1 手 @9210（12-04 14:59:16）、1 手 @9145（12-07）、1 手 @8900（12-09 14:48:10）。不要写回已平的 10510、9510、9350 或 9450 成本。
 POSITIONS = [
     {"symbol": "LH2705", "side": "long", "lots": 1, "cost": 10270, "multiplier": 16, "date": "2026-11-20"},
     {"symbol": "LH2703", "side": "long", "lots": 1, "cost": 9210, "multiplier": 16, "date": "2026-12-04", "time": "14:59:16"},
     {"symbol": "LH2703", "side": "long", "lots": 1, "cost": 9145, "multiplier": 16, "date": "2026-12-07"},
-    {"symbol": "LH2703", "side": "long", "lots": 1, "cost": 8955, "multiplier": 16, "date": "2026-12-09", "time": "10:36:04"},
     {"symbol": "LH2703", "side": "long", "lots": 1, "cost": 8900, "multiplier": 16, "date": "2026-12-09", "time": "14:48:10"},
 ]
 
@@ -134,13 +134,9 @@ def main() -> None:
     dated = [c for c in contracts if c["symbol"] != "LH0"]
     if dated:
         main = max(dated, key=lambda c: (c["oi"], c["volume"]))
-        # Prefer LH2701 if it is close to max OI (explicit highlight), else heuristic winner
+        # 主力 = 持仓量最大的月份（12-10 起不再强制标 LH2701；当前 LH2703 持仓约为 2701 的 5 倍）
         for c in contracts:
             c["isMain"] = c["symbol"] == main["symbol"]
-        # Force-highlight LH2701 as 主力 when present (user expectation)
-        if any(c["symbol"] == "LH2701" for c in contracts):
-            for c in contracts:
-                c["isMain"] = c["symbol"] == "LH2701"
 
     for c in contracts:
         c["isPosition"] = c["symbol"] in {p["symbol"] for p in POSITIONS}

@@ -1,8 +1,8 @@
 name: update-quotes
 on:
   schedule:
-    # every 5 min; filtered in job for Shanghai DCE day session
-    - cron: '*/5 * * * *'
+    # once per weekday after DCE day close: 15:15 Asia/Shanghai = 07:15 UTC
+    - cron: '15 7 * * 1-5'
   workflow_dispatch:
 permissions:
   contents: write
@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch quotes (Shanghai DCE day session only)
+      - name: Fetch quotes (once daily after close)
         run: |
           python3 - <<'PY'
           from datetime import datetime
@@ -19,8 +19,8 @@ jobs:
           t = datetime.now(ZoneInfo('Asia/Shanghai'))
           mins = t.hour*60 + t.minute
           wd = t.weekday()  # Mon=0
-          # DCE LH: day only 09:00–11:30, 13:30–15:00; no night session
-          in_sess = wd < 5 and ((9*60 <= mins < 11*60+35) or (13*60+30 <= mins < 15*60+5))
+          # Once daily after close: weekdays 15:05–23:59 Asia/Shanghai
+          in_sess = wd < 5 and (15*60+5 <= mins < 24*60)
           open('run.flag','w').write('1' if in_sess else '0')
           print('shanghai', t.isoformat(), 'run', in_sess)
           PY

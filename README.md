@@ -4,6 +4,6 @@
 
 Site: https://zongxianghe-code.github.io/lh-board/
 
-行情来自新浪 `hq.sinajs.cn`（约每 5 分钟由 GitHub Action / Grok Bot 例行写入 `quotes.json`）。
+行情来自新浪 `hq.sinajs.cn`（每个交易日收盘后写入一次 `quotes.json`）。
 
 联动「生猪期货相关」日简报。非投资建议。

@@ -75,7 +75,7 @@ svg.curve{width:100%;height:auto;display:block;background:#0f1828;border-radius:
 <div class="card note">联动「生猪期货相关」日简报；本页仅展示行情与持仓浮盈，非投资建议。</div>
 
 <script>
-const APP_VER='202612101340';
+const APP_VER='202612111000';
 const FALLBACK={
   updatedAt:'2026-11-06 15:05 Asia/Shanghai',
   source:'cache',
@@ -91,7 +91,7 @@ const FALLBACK={
   position:{symbol:'LH2705',side:'long',lots:1,cost:10270,multiplier:16},
   positions:[
     {symbol:'LH2705',side:'long',lots:1,cost:10270,multiplier:16,date:'2026-11-20'},
-    {symbol:'LH2703',side:'long',lots:3,cost:9085,multiplier:16,note:'均价，含12-04 9210、12-07 9145、12-09 8900'}
+    {symbol:'LH2703',side:'long',lots:4,cost:9058.75,multiplier:16,note:'均价，含12-04 9210、12-07 9145、12-09 8900、12-10 8980'}
   ]
 };
 
@@ -112,10 +112,11 @@ const FALLBACK={
  *  2026-12-09 再买开 LH2703 2 手：10:36:04 1 手 @8955、14:48:10 1 手 @8900（两手各记成本，不加总平均）。
  *  2026-12-10 卖平 LH2703 1 手 @8990，平的是 12-09 10:36:04 买开 @8955 那手（+¥560；平仓时间未提供，不记）。
  *  2026-12-10 起持仓改为每个合约一行、按合约均价记（用户要求，不再区分单手成本）：加仓后新均价=(旧均价×n+成交价×m)/(n+m)；平仓按(平仓价−均价)×手数×16 实现盈亏，均价不变。
- *  剩余期货：LH2705 多 1 手 @10270（11-20）；LH2703 多 3 手 均价 @9085（=(9210+9145+8900)/3）。无未平生猪期权。 */
+ *  剩余期货：LH2705 多 1 手 @10270（11-20）；LH2703 多 3 手 均价 @9085（=(9210+9145+8900)/3）。无未平生猪期权。
+ *  2026-12-10 收盘前（时间未提供，不记）再买开 LH2703 1 手 @8980；LH2703 变为多 4 手 均价 @9058.75（=(9085×3+8980)/4）。剩余：LH2705 多 1 手 @10270；LH2703 多 4 手 均价 @9058.75。无未平生猪期权。 */
 const POSITIONS=[
   {symbol:'LH2705',side:'long',lots:1,cost:10270,multiplier:16,date:'2026-11-20'},
-  {symbol:'LH2703',side:'long',lots:3,cost:9085,multiplier:16,note:'均价，含12-04 9210、12-07 9145、12-09 8900'},
+  {symbol:'LH2703',side:'long',lots:4,cost:9058.75,multiplier:16,note:'均价，含12-04 9210、12-07 9145、12-09 8900、12-10 8980'},
 ];
 const POS_SYMS=new Set(POSITIONS.map(p=>p.symbol));
 function isHeld(sym){return POS_SYMS.has(sym);}
@@ -216,7 +217,7 @@ function renderPos(){
       return `<div class="row"><span class="tiny">${stamp?stamp+' ':''}${f.note||(openTxt+' '+f.lots+' 手 @'+fmt(f.cost,costDec))}</span><span class="tiny ${fcls}">${fp==null?'':yen(fp)}</span></div>`;
     }).join('');
     return `<div class="row"><span>合约</span><strong>${pos.symbol} <span class="pill pos">${sideTxt} ${pos.lots} 手</span></strong></div>
-    <div class="row"><span>成本 / 标记</span><strong>${fmt(pos.cost,0)} / ${mark!=null?fmt(mark,0):'—'} 元/吨</strong></div>
+    <div class="row"><span>成本 / 标记</span><strong>${fmt(pos.cost,Number.isInteger(pos.cost)?0:2)} / ${mark!=null?fmt(mark,0):'—'} 元/吨</strong></div>
     <div class="row"><span>未实现盈亏</span><strong class="${cls}">${pnl==null?'—':yen(pnl)}</strong></div>
     ${fills}`;
   }).join('');

@@ -45,6 +45,10 @@ h2{font-size:15px;margin:0 0 8px;font-weight:700}
 svg.curve{width:100%;height:auto;display:block;background:#0f1828;border-radius:12px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
 .grid2 .card{margin:0}
+.foldbtn{display:flex;justify-content:space-between;align-items:center;width:100%;border:1px solid var(--line);background:#0f1828;color:var(--text);border-radius:12px;padding:10px 12px;font-size:14px;font-weight:600;cursor:pointer;text-align:left;margin-top:10px}
+.foldbtn .arrow{color:var(--muted);font-size:13px;transition:transform .15s}
+.foldbtn.open .arrow{transform:rotate(180deg)}
+.foldbody{margin-top:4px}
 </style>
 </head>
 <body>
@@ -75,7 +79,7 @@ svg.curve{width:100%;height:auto;display:block;background:#0f1828;border-radius:
 <div class="card note">联动「生猪期货相关」日简报；本页仅展示行情与持仓浮盈，非投资建议。</div>
 
 <script>
-const APP_VER='202612171511';
+const APP_VER='202612180006';
 const FALLBACK={
   updatedAt:'2026-11-06 15:05 Asia/Shanghai',
   source:'cache',
@@ -204,6 +208,8 @@ function setStatus(extra){
   document.getElementById('status').textContent=`${src} · ${snap.updatedAt||sess.t.label} · ${sess.reason}${extra?(' · '+extra):''}`;
 }
 
+let lhClosedOpen=false;
+document.addEventListener('click',e=>{ if(e.target&&e.target.closest&&e.target.closest('#lhClosedToggle')){ lhClosedOpen=!lhClosedOpen; const b=document.getElementById('lhClosedList'), t=document.getElementById('lhClosedToggle'); if(b) b.hidden=!lhClosedOpen; if(t){ t.classList.toggle('open',lhClosedOpen); t.setAttribute('aria-expanded',lhClosedOpen?'true':'false'); } } });
 function renderPos(){
   applyHeldFlags();
   const groups=groupedPositions();
@@ -234,7 +240,10 @@ function renderPos(){
     <div class="row"><span>未实现合计</span><strong class="${cls}">${pnl==null?'—':yen(pnl)}</strong></div>
     <div class="row"><span>累计已实现（已平 ${CLOSED.reduce((a,T)=>a+T.lots,0)} 手）</span><strong class="${realizedTotal()>=0?'win':'loss'}">${yen(realizedTotal())}</strong></div>
     <div class="row"><span>合计（已实现+浮动）</span><strong class="${combined>=0?'win':'loss'}">${yen(combined)}</strong></div>
+    <button type="button" class="foldbtn${lhClosedOpen?' open':''}" id="lhClosedToggle" aria-expanded="${lhClosedOpen?'true':'false'}"><span>交易记录 · 已平仓（${CLOSED.length} 条，已平 ${CLOSED.reduce((a,T)=>a+T.lots,0)} 手）</span><span class="arrow">▼</span></button>
+    <div class="foldbody" id="lhClosedList"${lhClosedOpen?'':' hidden'}>
     ${CLOSED.map(T=>{const closeTxt=T.side==='short'?'买平':'卖平';return `<div class="row"><span class="tiny">${fillStamp(T)} ${closeTxt} ${T.symbol} ${T.lots} 手${T.note?'（'+T.note+'）':''}</span><span class="tiny">开 ${T.cost} · 平 ${T.exit} · <strong class="${realizedOf(T)>=0?'win':'loss'}">${yen(realizedOf(T))}</strong></span></div>`;}).join('')}
+    </div>
     <div class="note">公式：(标记 − 成本) × 16 吨/手 × 手数（空头、期权权利金同乘数，方向取反）。期货每涨跌 100 元/吨 ≈ ¥1,600。</div>`;
 
   const main=(snap.contracts||[]).find(x=>x.isMain)||bySym('LH2701');

@@ -49,6 +49,10 @@ svg.curve{width:100%;height:auto;display:block;background:#0f1828;border-radius:
 .foldbtn .arrow{color:var(--muted);font-size:13px;transition:transform .15s}
 .foldbtn.open .arrow{transform:rotate(180deg)}
 .foldbody{margin-top:4px}
+svg.pnl{width:100%;height:auto;display:block;background:#0f1828;border-radius:12px}
+.pnlsum{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--muted);margin:0 0 8px}
+.pnlsum b{font-size:14px}
+.lg{display:inline-block;width:18px;height:0;border-top:3px solid;vertical-align:middle;margin-right:4px}
 </style>
 </head>
 <body>
@@ -63,6 +67,12 @@ svg.curve{width:100%;height:auto;display:block;background:#0f1828;border-radius:
 
 <div class="grid2" id="hero"></div>
 <div class="card" id="posCard"></div>
+<div class="card" id="pnlCard">
+  <h2>累计盈亏走势（已实现 + 浮动）</h2>
+  <div class="pnlsum" id="pnlSum"></div>
+  <div id="pnlChart"></div>
+  <div class="note" id="pnlNote"></div>
+</div>
 <div class="card">
   <h2>合约行情</h2>
   <div class="tiny">红底 = 持仓 LH2703 / LH2705 · 蓝底 = 主力 LH2701</div>
@@ -79,7 +89,7 @@ svg.curve{width:100%;height:auto;display:block;background:#0f1828;border-radius:
 <div class="card note">联动「生猪期货相关」日简报；本页仅展示行情与持仓浮盈，非投资建议。</div>
 
 <script>
-const APP_VER='202612180910';
+const APP_VER='202612180930';
 const FALLBACK={
   updatedAt:'2026-11-06 15:05 Asia/Shanghai',
   source:'cache',
@@ -309,7 +319,94 @@ function renderChart(){
   </svg>`;
 }
 
-function renderAll(){ setStatus(); renderPos(); renderTable(); renderChart(); }
+/** 累计盈亏历史（pnl_history.json，每个交易日收盘一个点，由每日 15:15 更新追加） */
+let pnlHist=null;
+async function pullPnlHistory(){
+  try{
+    const r=await fetch('pnl_history.json?_='+Date.now(),{cache:'no-store'});
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    const d=await r.json();
+    if(d&&Array.isArray(d.points)) pnlHist=d.points.filter(p=>p&&p.date&&isFinite(p.total)).sort((a,b)=>a.date.localeCompare(b.date));
+  }catch(e){ /* 保留上次 */ }
+  renderPnl();
+}
+function mdLabel(d){return d.slice(5).replace('-','/');}
+function wan(n){const v=n/10000;return (v>0?'+':'')+(Math.abs(v)>=10?v.toFixed(0):v.toFixed(1))+'万';}
+function renderPnl(){
+  const el=document.getElementById('pnlChart'), sumEl=document.getElementById('pnlSum'), noteEl=document.getElementById('pnlNote');
+  if(!el) return;
+  const pts=(pnlHist||[]).map(p=>({date:p.date,realized:+p.realized,floating:+p.floating,total:+p.total}));
+  // 最新行情晚于最后一个收盘点时，补一个“当前”点（按最新价）
+  const fl=floatTotal();
+  const qTimes=(snap.contracts||[]).filter(c=>isHeld(c.symbol)&&c.time).map(c=>String(c.time).slice(0,10)).sort();
+  const qd=qTimes.length?qTimes[qTimes.length-1]:null;
+  let livePt=null;
+  if(fl!=null&&pts.length){
+    const lp=pts[pts.length-1], tot=realizedTotal()+fl;
+    // 行情日期晚于最后收盘点，或（行情仍是最后收盘日、但之后有成交改变了持仓/已实现）→ 补当前点
+    if((qd&&qd>lp.date) || (Math.abs(tot-lp.total)>0.5 && (!qd||qd>=lp.date))){
+      const ld=(qd&&qd>lp.date)?qd:shanghaiNow().label.slice(0,10);
+      livePt={date:ld>lp.date?ld:lp.date,realized:realizedTotal(),floating:fl,total:tot,live:true};
+    }
+  }
+  const all=livePt?pts.concat([livePt]):pts;
+  if(!all.length){el.innerHTML='<div class="note">暂无累计盈亏历史</div>';sumEl.innerHTML='';noteEl.textContent='';return;}
+  const lastClose=pts.length?pts[pts.length-1]:null;
+  const cur=all[all.length-1];
+  sumEl.innerHTML=`<span><span class="lg" style="border-color:#ffb454"></span>合计 <b class="${cur.total>=0?'win':'loss'}">${yen(cur.total)}</b>${cur.live?'（当前）':''}</span>`
+    +`<span><span class="lg" style="border-color:#7f8ea8;border-top-style:dashed"></span>累计已实现 <b class="${cur.realized>=0?'win':'loss'}">${yen(cur.realized)}</b></span>`
+    +(lastClose?`<span>最近收盘 ${mdLabel(lastClose.date)} 合计 <b class="${lastClose.total>=0?'win':'loss'}">${yen(lastClose.total)}</b></span>`:'');
+  const W=640,H=320,padL=62,padR=22,padT=26,padB=44;
+  const iw=W-padL-padR, ih=H-padT-padB;
+  const vals=all.flatMap(p=>[p.total,p.realized]).concat([0]);
+  let lo=Math.min(...vals), hi=Math.max(...vals);
+  const span=(hi-lo)||1; lo-=span*0.08; hi+=span*0.10;
+  const step=(()=>{const raw=(hi-lo)/4;const p=Math.pow(10,Math.floor(Math.log10(raw)));const m=raw/p;return (m<=1?1:m<=2?2:m<=2.5?2.5:m<=5?5:10)*p;})();
+  const n=all.length;
+  const X=i=>padL+(n===1?iw/2:(i/(n-1))*iw);
+  const Y=v=>padT+((hi-v)/(hi-lo))*ih;
+  let yt='';
+  for(let v=Math.ceil(lo/step)*step; v<=hi; v+=step){
+    const y=Y(v), zero=Math.abs(v)<1e-6;
+    yt+=`<line x1="${padL}" x2="${W-padR}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="${zero?'#c9d4e8':'#22304a'}" stroke-width="${zero?1.4:1}"/>`;
+    yt+=`<text x="${padL-6}" y="${(y+4).toFixed(1)}" fill="${zero?'#eef3fb':'#9aa8bf'}" font-size="12" text-anchor="end">${zero?'0':wan(v)}</text>`;
+  }
+  const path=(key)=>all.map((p,i)=>(i?'L':'M')+X(i).toFixed(1)+','+Y(p[key]).toFixed(1)).join(' ');
+  // 日期轴：约 5 个刻度
+  const every=Math.max(1,Math.ceil((n-1)/4));
+  let xt='';
+  const ticks=[];
+  for(let i=0;i<n;i+=every) ticks.push(i);
+  const lastTick=n-1;
+  // 去掉离末端太近的刻度，避免日期重叠
+  while(ticks.length>1 && lastTick-ticks[ticks.length-1] < every*0.6) ticks.pop();
+  if(ticks[ticks.length-1]!==lastTick) ticks.push(lastTick);
+  ticks.forEach(i=>{
+    const p=all[i];
+    xt+=`<text x="${X(i).toFixed(1)}" y="${H-22}" fill="${p.live?'#59a5ff':'#9aa8bf'}" font-size="12" text-anchor="${i===0?'start':(i===n-1?'end':'middle')}">${p.live?'当前 ':''}${mdLabel(p.date)}</text>`;
+  });
+  xt+=`<text x="${(padL+iw/2).toFixed(1)}" y="${H-5}" fill="#6f7f9a" font-size="11" text-anchor="middle">日期（交易日收盘）</text>`;
+  xt+=`<text x="${padL-6}" y="14" fill="#6f7f9a" font-size="11" text-anchor="end">元</text>`;
+  let dots='';
+  all.forEach((p,i)=>{dots+=`<circle cx="${X(i).toFixed(1)}" cy="${Y(p.total).toFixed(1)}" r="${p.live?4.5:2.6}" fill="${p.live?'#0f1828':'#ffb454'}" stroke="#ffb454" stroke-width="2"/>`;});
+  const li=n-1, lx=X(li), ly=Y(cur.total);
+  const lab=`${cur.live?'当前 ':''}${yen(cur.total)}`;
+  const anchor=lx>W-padR-120?'end':'middle';
+  const ty=ly+22>H-padB?ly-12:ly+22;
+  dots+=`<text x="${(anchor==='end'?lx+4:lx).toFixed(1)}" y="${ty.toFixed(1)}" fill="#ffb454" font-size="14" font-weight="700" text-anchor="${anchor}">${lab}</text>`;
+  el.innerHTML=`<svg class="pnl" viewBox="0 0 ${W} ${H}" role="img" aria-label="累计盈亏折线图">
+    <rect width="${W}" height="${H}" fill="#0f1828"/>
+    ${yt}
+    <path d="${path('realized')}" fill="none" stroke="#7f8ea8" stroke-width="2" stroke-dasharray="6 5"/>
+    <path d="${path('total')}" fill="none" stroke="#ffb454" stroke-width="3"/>
+    ${dots}${xt}
+  </svg>`;
+  noteEl.textContent=`口径：每个交易日收盘的合计 = 截至当日累计已实现（含生猪期权）+ 当日收盘持仓浮动盈亏（(收盘价−成本)×16×手数）。`
+    +(pts.length?`历史 ${pts[0].date}～${pts[pts.length-1].date} 共 ${pts.length} 个交易日，按成交记录和新浪日线收盘价重建；`:'')
+    +`之后每个交易日 15:15 自动追加当日收盘点。`+(livePt?'空心点为按最新行情计算的当前值。':'');
+}
+
+function renderAll(){ setStatus(); renderPos(); renderTable(); renderChart(); renderPnl(); }
 
 async function pullQuotes(){
   const r=await fetch('quotes.json?_='+Date.now(),{cache:'no-store'});
@@ -325,6 +422,7 @@ async function pullQuotes(){
   applyHeldFlags();
   live=true;
   renderAll();
+  pullPnlHistory();
 }
 
 async function smartRefresh(forceFull){
@@ -352,6 +450,7 @@ function manualRefresh(){
 
 document.getElementById('btn').onclick=()=>manualRefresh();
 renderAll();
+pullPnlHistory();
 smartRefresh(false);
 if(timer) clearInterval(timer);
 timer=setInterval(()=>{ const s=sessionMode(); if(s.mode!=='off') smartRefresh(false); else setStatus(); }, 300000);

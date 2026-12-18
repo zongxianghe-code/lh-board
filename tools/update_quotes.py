@@ -7,6 +7,7 @@ import re
 import urllib.request
 from datetime import datetime
 from pathlib import Path
+from decimal import Decimal, ROUND_HALF_UP
 from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -122,6 +123,97 @@ def parse_lh(code: str, s: str) -> dict | None:
     }
 
 
+# ---- 累计盈亏历史（pnl_history.json）：每个交易日收盘后追加一个点 ----
+# 点 = 截至当日累计已实现（index.html 的 CLOSED）+ 当日收盘持仓浮动盈亏（index.html 的 POSITIONS，按收盘价）。
+# 同一天重复运行不重复追加；已有的点不会被改写。
+HIST = ROOT / "pnl_history.json"
+PAGE = ROOT / "index.html"
+
+
+def _js_objects(block: str) -> list[dict]:
+    out = []
+    for m in re.finditer(r"\{([^{}]*)\}", block):
+        body = m.group(1)
+        o: dict = {}
+        for k, v in re.findall(r"(\w+)\s*:\s*('(?:[^'\\]|\\.)*'|\"[^\"]*\"|-?[\d.]+)", body):
+            if v[0] in "'\"":
+                o[k] = v[1:-1]
+            else:
+                o[k] = float(v) if "." in v else int(v)
+        if o:
+            out.append(o)
+    return out
+
+
+def _const_block(src: str, name: str) -> str | None:
+    m = re.search(r"const\s+" + name + r"\s*=\s*\[(.*?)\];", src, re.S)
+    return m.group(1) if m else None
+
+
+def _realized_of(t: dict) -> int:
+    m = t.get("multiplier") or 16
+    sign = 1 if t.get("side", "long") == "long" else -1
+    return int(Decimal(str(sign * (t["exit"] - t["cost"]) * t["lots"] * m)).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+
+
+def update_pnl_history(contracts: list[dict]) -> str:
+    now = datetime.now(TZ)
+    today = now.strftime("%Y-%m-%d")
+    if now.weekday() >= 5:
+        return "pnl: weekend, skip"
+    if now.hour * 60 + now.minute < 15 * 60 + 5:
+        return "pnl: before 15:05 Beijing, not a close, skip"
+    try:
+        src = PAGE.read_text(encoding="utf-8")
+        pos_block = _const_block(src, "POSITIONS")
+        closed_block = _const_block(src, "CLOSED")
+        if pos_block is None or closed_block is None:
+            return "pnl: cannot find POSITIONS/CLOSED in index.html, skip"
+        positions = [p for p in _js_objects(pos_block) if p.get("lots")]
+        closed = [t for t in _js_objects(closed_block) if "exit" in t and "cost" in t]
+    except Exception as e:  # noqa: BLE001
+        return f"pnl: read index.html failed ({e}), skip"
+    by = {c["symbol"]: c for c in contracts}
+    # 交易日 = 持仓合约行情的日期；必须是今天，且各持仓合约行情时间不早于 15:00
+    dates = set()
+    floating = 0.0
+    held = []
+    for p in positions:
+        c = by.get(p["symbol"])
+        if c is None or not c.get("last"):
+            return f"pnl: no quote for held {p['symbol']} (e.g. option not in feed), skip"
+        t = (c.get("time") or "").split()
+        if len(t) != 2 or t[1] < "15:00:00":
+            return f"pnl: {p['symbol']} quote time {c.get('time')} before 15:00, skip"
+        dates.add(t[0])
+        m = p.get("multiplier") or 16
+        sign = 1 if p.get("side", "long") == "long" else -1
+        floating += sign * (c["last"] - p["cost"]) * m * p["lots"]
+        held.append({"symbol": p["symbol"], "side": p.get("side", "long"), "lots": p["lots"], "cost": p["cost"], "close": c["last"]})
+    if positions:
+        if dates != {today}:
+            return f"pnl: quote date {sorted(dates)} != today {today}, skip"
+    else:
+        ds = {(c.get("time") or "").split()[0] for c in contracts if c.get("time")}
+        if today not in ds:
+            return f"pnl: no contract traded today {today}, skip"
+    realized = sum(_realized_of(t) for t in closed if t.get("date", "") <= today)
+    floating = round(floating, 2)
+    if HIST.exists():
+        hist = json.loads(HIST.read_text(encoding="utf-8"))
+    else:
+        hist = {"note": "生猪累计盈亏（按交易日收盘）", "points": []}
+    pts = hist.setdefault("points", [])
+    if any(x.get("date") == today for x in pts):
+        return f"pnl: {today} already recorded, skip"
+    if pts and today < max(x["date"] for x in pts):
+        return f"pnl: {today} older than last point, skip"
+    pts.append({"date": today, "realized": realized, "floating": floating, "total": round(realized + floating, 2), "positions": held})
+    pts.sort(key=lambda x: x["date"])
+    HIST.write_text(json.dumps(hist, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+    return f"pnl: appended {today} realized={realized} floating={floating} total={round(realized + floating, 2)}"
+
+
 def main() -> None:
     raw = fetch(",".join(CODES))
     mm = parse_map(raw)
@@ -155,6 +247,10 @@ def main() -> None:
     }
     OUT.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     marks = {c["symbol"]: c["last"] for c in contracts}
+    try:
+        print(update_pnl_history(contracts))
+    except Exception as e:  # noqa: BLE001
+        print(f"pnl: error {e}")
     print(
         f"ok {OUT} updatedAt={payload['updatedAt']} n={len(contracts)} "
         f"LH2701={marks.get('LH2701')} LH2703={marks.get('LH2703')} LH2705={marks.get('LH2705')}"
